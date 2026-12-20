@@ -487,6 +487,7 @@ class SessionPanel {
     final effects = <Map<String, Object?>>[];
     final regions = <Map<String, Object?>>[];
     final loading = <Future<LottieComposition>>{};
+    Future<bool> Function()? loadViewport;
     final projection = PanelProjection(
       view: view,
       motion: motion,
@@ -504,7 +505,13 @@ class SessionPanel {
         if (widget is PanelWebView) {
           final surface = element.renderObject! as PanelWebViewBox;
           // Only the opted-in Flutter raster can be included in a frame.
-          if (surface.current && surface.snapshot == null) native = true;
+          if (surface.current && !surface.ready) {
+            loadViewport = _webViews.requestFor(surface);
+            if (loadViewport == null) native = true;
+            return;
+          }
+          final overflow = surface.scrollRegion(box);
+          if (overflow != null) regions.add(overflow);
           return;
         }
         if (widget is PanelArtwork) {
@@ -542,8 +549,11 @@ class SessionPanel {
       }
 
       boundary.currentContext!.visitChildElements(inspect);
-      if (native) loading.clear();
-      if (native || loading.isNotEmpty) return null;
+      if (native) {
+        loading.clear();
+        loadViewport = null;
+      }
+      if (native || loading.isNotEmpty || loadViewport != null) return null;
       if (artwork.isNotEmpty && _hasBackdropFilter(box.debugLayer)) {
         needsFlutterComposite = true;
         return null;
@@ -596,8 +606,12 @@ class SessionPanel {
       return base;
     });
     var image = render();
-    if (loading.isNotEmpty) {
+    if (loading.isNotEmpty || loadViewport != null) {
       // The real viewport has already been restored while the asset decodes.
+      if (loadViewport case final load?) {
+        if (!await load()) return {'status': 'native'};
+        loadViewport = null;
+      }
       await Future.wait(loading);
       if (_revision != revision ||
           binding.lifecycleState != AppLifecycleState.resumed) {
@@ -607,7 +621,7 @@ class SessionPanel {
       effects.clear();
       regions.clear();
       image = render();
-      if (loading.isNotEmpty) return {'status': 'busy'};
+      if (loading.isNotEmpty || loadViewport != null) return {'status': 'busy'};
     }
     if (needsFlutterComposite) {
       return _capture(view, rasterWidth, false, offsets);

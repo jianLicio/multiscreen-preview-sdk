@@ -14,6 +14,10 @@ class PanelScrollAnchor {
   final bool keepScrollOffset;
   final _device = GlobalKey<_PanelScrollState>();
   static int _nextRegion = 0;
+
+  /// Native mirrors and Flutter scrollables share one offset map per profile.
+  static String nextRegionId() => (++_nextRegion).toString();
+
   Object? _content;
   String? _region;
 
@@ -46,6 +50,21 @@ class PanelScrollAnchor {
     if (max <= 0) return null;
     final box = position.context.notificationContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return null;
+    final rect = visibleRect(box, root);
+    if (rect == null) return null;
+    return {
+      'id': id,
+      if (horizontal) 'axis': 'horizontal',
+      if (position.axisDirection == AxisDirection.left) 'reversed': true,
+      'rect': rect,
+      'offset': expanded + position.pixels.clamp(0.0, position.maxScrollExtent),
+      'max': max,
+      if (expanded > 0 || state.widget.roomToExpand > 0) 'draggableSheet': true,
+    };
+  }
+
+  /// Bound each browser scroll area to the part painted in this frame.
+  static List<double>? visibleRect(RenderBox box, RenderBox root) {
     var bounds = MatrixUtils.transformRect(
       box.getTransformTo(root),
       Offset.zero & box.size,
@@ -62,15 +81,7 @@ class PanelScrollAnchor {
       node = parent;
     }
     if (bounds.isEmpty || !bounds.isFinite) return null;
-    return {
-      'id': id,
-      if (horizontal) 'axis': 'horizontal',
-      if (position.axisDirection == AxisDirection.left) 'reversed': true,
-      'rect': [bounds.left, bounds.top, bounds.width, bounds.height],
-      'offset': expanded + position.pixels.clamp(0.0, position.maxScrollExtent),
-      'max': max,
-      if (expanded > 0 || state.widget.roomToExpand > 0) 'draggableSheet': true,
-    };
+    return [bounds.left, bounds.top, bounds.width, bounds.height];
   }
 
   Widget build(
@@ -87,7 +98,7 @@ class PanelScrollAnchor {
     final projected = viewport?.size != null;
     if (viewport != null && content != _content) {
       _content = content;
-      _region = (++_nextRegion).toString();
+      _region = nextRegionId();
     }
     final region = projected && ModalRoute.isCurrentOf(context) != false
         ? _region

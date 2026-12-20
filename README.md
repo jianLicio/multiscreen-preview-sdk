@@ -46,6 +46,24 @@ dart run multiscreen_preview:setup
 
 Connect to the internet for installation and the first session. The preview checks a signed authorization on GitHub at startup and once a day during use. You can work offline until the current authorization expires, up to 30 days from issuance. Reconnect to renew. If the publisher ends access, connected installations stop at the next successful check and offline installations stop at expiry.
 
+## Show controls only on the controller
+
+To keep a debug menu visible on the controlling device and out of browser previews, wrap just the menu in `Offstage`. If you import the package from `lib/`, declare `multiscreen_preview` under `dependencies` in `pubspec.yaml`.
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:multiscreen_preview/multiscreen_preview.dart';
+
+Widget controllerOnly(BuildContext context, Widget menu) {
+  return Offstage(
+    offstage: PanelViewport.maybeOf(context)?.size != null,
+    child: menu,
+  );
+}
+```
+
+Call `controllerOnly(context, menu)` in `build` below `PanelSurface`. The viewport has a size only while rendering a simulated screen. On the controller, `size` is null. Outside a preview session, `maybeOf` can return null, so the menu stays visible. Keep any debug-only or release checks in place. `Offstage` keeps the menu mounted and preserves its state.
+
 ## Remove from a project
 
 From the Flutter app root, stop the preview and run `dart run multiscreen_preview:remove --dry-run` to review the changes. To apply them, run
@@ -70,6 +88,24 @@ O painel roda localmente. A instalação e a primeira sessão exigem internet. O
 
 Para atualizar a versão fixada no `pubspec.lock`, execute `flutter pub upgrade multiscreen_preview` e repita o setup.
 
+### Mostrar controles apenas no dispositivo controlador
+
+Para manter um menu de depuração no dispositivo controlador e ocultá-lo nas prévias do navegador, envolva apenas o menu com `Offstage`. Se importar o pacote em `lib/`, declare `multiscreen_preview` em `dependencies` no `pubspec.yaml`.
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:multiscreen_preview/multiscreen_preview.dart';
+
+Widget controllerOnly(BuildContext context, Widget menu) {
+  return Offstage(
+    offstage: PanelViewport.maybeOf(context)?.size != null,
+    child: menu,
+  );
+}
+```
+
+Use `controllerOnly(context, menu)` no método `build` de um widget abaixo de `PanelSurface`. O campo `size` só tem valor durante a renderização de uma tela simulada. No controlador, `size` é nulo. Fora de uma sessão, `maybeOf` pode retornar `null` e o menu continua visível. Mantenha as verificações que restringem o menu ao modo de depuração. O `Offstage` mantém o menu montado e preserva seu estado.
+
 ### Remover do projeto
 
 Encerre a prévia e rode `dart run multiscreen_preview:remove --dry-run` na raiz do app para conferir a lista. Para remover, execute `dart run multiscreen_preview:remove` e confirme. Enter cancela. Use `--locale=pt` se quiser escolher português.
@@ -82,6 +118,24 @@ O comando remove arquivos gerados, preferências locais do painel, configuraçõ
 
 La sesión se ejecuta en tu equipo. La instalación y el primer uso requieren conexión. Se comprueba la autorización firmada al iniciar y una vez al día durante el uso. Puedes trabajar sin conexión hasta su vencimiento, como máximo 30 días desde la emisión. Si se retira el servicio, el acceso termina en la siguiente comprobación correcta o al vencer la autorización sin conexión.
 
+### Mostrar controles solo en el dispositivo controlador
+
+Para mantener un menú de depuración en el dispositivo controlador y ocultarlo en las vistas previas del navegador, envuelve solo el menú con `Offstage`. Si importas el paquete desde `lib/`, declara `multiscreen_preview` en `dependencies` en el archivo `pubspec.yaml`.
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:multiscreen_preview/multiscreen_preview.dart';
+
+Widget controllerOnly(BuildContext context, Widget menu) {
+  return Offstage(
+    offstage: PanelViewport.maybeOf(context)?.size != null,
+    child: menu,
+  );
+}
+```
+
+Usa `controllerOnly(context, menu)` en el método `build` de un widget bajo `PanelSurface`. El campo `size` solo tiene valor al renderizar una pantalla simulada. En el controlador, `size` es nulo. Fuera de una sesión, `maybeOf` puede devolver `null` y el menú sigue visible. Conserva las comprobaciones que limitan el menú al modo de depuración. `Offstage` mantiene el menú montado y conserva su estado.
+
 ### Eliminar del proyecto
 
 Cierra la vista previa y ejecuta `dart run multiscreen_preview:remove --dry-run` en la raíz de la app para revisar los archivos. Ejecuta `dart run multiscreen_preview:remove` y confirma para eliminar la integración. Pulsa Intro para cancelar. Puedes elegir el idioma con `--locale=es`.
@@ -93,6 +147,24 @@ El comando elimina los archivos generados, las preferencias locales del panel, l
 **Multiscreen Preview 目前免费使用。** 请在 Windows x64 上安装 Flutter 3.47 或更高版本、Dart 3.13 或更高版本、Android SDK、Git 和 VS Code。按[安装说明](#installation)将依赖项添加到 `pubspec.yaml`，然后在应用根目录依次运行 `flutter pub get` 和 `dart run multiscreen_preview:setup`。重新加载 VS Code，连接 Android 真机并授权 USB 调试，选择预览配置后按 **F5**。
 
 预览在本机运行。安装和首次使用需要联网。启动时和使用期间每天都会检查签名授权。离线使用期限为授权签发后最多 30 天。如果发布者停止提供服务，联网用户将在下次成功检查时停止使用，离线用户将在授权到期时停止使用。
+
+### 仅在控制设备上显示控件
+
+如需在控制设备上保留调试菜单，同时在浏览器预览中隐藏它，请仅用 `Offstage` 包裹菜单。如果在 `lib/` 中导入此包，请将 `multiscreen_preview` 添加到 `pubspec.yaml` 的 `dependencies` 中。
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:multiscreen_preview/multiscreen_preview.dart';
+
+Widget controllerOnly(BuildContext context, Widget menu) {
+  return Offstage(
+    offstage: PanelViewport.maybeOf(context)?.size != null,
+    child: menu,
+  );
+}
+```
+
+在 `PanelSurface` 下方组件的 `build` 方法中调用 `controllerOnly(context, menu)`。只有渲染模拟屏幕时，`size` 才有值。在控制设备上，`size` 为 `null`。在预览会话之外，`maybeOf` 可能返回 `null`，此时菜单仍会显示。请保留用于限制菜单仅在调试模式下显示的检查。`Offstage` 会保持菜单挂载并保留其状态。
 
 ### 从项目中移除
 

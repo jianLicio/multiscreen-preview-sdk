@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show FrameCallback;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lottie/lottie.dart';
@@ -16,11 +17,71 @@ import 'package:multiscreen_preview/src/panel_keyboard.dart';
 import 'package:multiscreen_preview/src/panel_motion.dart';
 import 'package:multiscreen_preview/src/panel_scroll_anchor.dart';
 import 'package:multiscreen_preview/src/panel_status_bar.dart';
+import 'package:multiscreen_preview/src/panel_theme.dart';
 import 'package:multiscreen_preview/src/panel_viewport.dart';
 import 'package:multiscreen_preview/src/panel_web_view.dart';
 
+// A projection can also schedule work asynchronously, for example when an
+// image finishes decoding after the controller layout has been restored.
+// Expire the tag when the capture finishes so long-lived listeners and
+// timers created during a build don't hide future application animations.
+class _CaptureScope {
+  bool _active = true;
+
+  static bool get active =>
+      (Zone.current[_CaptureScope] as _CaptureScope?)?._active ?? false;
+
+  static Future<T> run<T>(Future<T> Function() capture) async {
+    final scope = _CaptureScope();
+    try {
+      return await runZoned(capture, zoneValues: {_CaptureScope: scope});
+    } finally {
+      scope._active = false;
+    }
+  }
+}
+
+// A multi-frame codec schedules both decoding and duration checks. Tag the
+// loader so the binding can distinguish its callbacks from application ticks.
+// Never pause the codec or change the controller's frame scheduling.
+class _ImageClock {
+  _ImageClock(this.asset);
+  final String asset;
+  FrameCallback? callback;
+
+  T run<T>(T Function() action) =>
+      runZoned(action, zoneValues: {_ImageClock: this});
+}
+
+class _PanelImageCache extends ImageCache {
+  static final _animated = RegExp(r'\.(webp|gif)$', caseSensitive: false);
+
+  @override
+  ImageStreamCompleter? putIfAbsent(
+    Object key,
+    ImageStreamCompleter Function() loader, {
+    ImageErrorListener? onError,
+  }) {
+    if (key is AssetBundleImageKey && _animated.hasMatch(key.name)) {
+      return super.putIfAbsent(
+        key,
+        () => _ImageClock(key.name).run(loader),
+        onError: onError,
+      );
+    }
+    return super.putIfAbsent(key, loader, onError: onError);
+  }
+}
+
 class SessionPanelBinding extends WidgetsFlutterBinding {
   late final panel = createPanel();
+  int _localTicks = 0;
+  bool _inProjectionTick = false;
+
+  @override
+  ImageCache createImageCache() =>
+      kDebugMode ? _PanelImageCache() : super.createImageCache();
+
   String get serviceExtension => 'ext.multiscreen_preview.sessionPanel';
   SessionPanel createPanel() => SessionPanel(this);
 
@@ -58,9 +119,54 @@ class SessionPanelBinding extends WidgetsFlutterBinding {
   }
 
   @override
+  int scheduleFrameCallback(
+    FrameCallback callback, {
+    bool rescheduling = false,
+    bool scheduleNewFrame = true,
+  }) {
+    final clock = Zone.current[_ImageClock] as _ImageClock?;
+    // Only follow the same codec callback. Other tickers started by listeners
+    // (e.g. a fade-in or navigation) still request fresh snapshots.
+    if (clock != null && (clock.callback ??= callback) == callback) {
+      return super.scheduleFrameCallback(
+        (time) {
+          if (panel._browserImages.contains(clock.asset)) _localTicks++;
+          clock.run(() => callback(time));
+        },
+        rescheduling: rescheduling,
+        scheduleNewFrame: scheduleNewFrame,
+      );
+    }
+    // LayoutBuilder and implicit transitions can request frames while the
+    // projection is mounted or being restored. Let Flutter run them normally,
+    // but don't let their ticks trigger another capture of every profile.
+    final fromProjection =
+        _CaptureScope.active || (rescheduling && _inProjectionTick);
+
+    void projectionTick(Duration timeStamp) {
+      _localTicks++;
+      _inProjectionTick = true;
+      try {
+        callback(timeStamp);
+      } finally {
+        _inProjectionTick = false;
+      }
+    }
+
+    return super.scheduleFrameCallback(
+      fromProjection ? projectionTick : callback,
+      rescheduling: rescheduling,
+      scheduleNewFrame: scheduleNewFrame,
+    );
+  }
+
+  @override
   void handleBeginFrame(Duration? rawTimeStamp) {
-    if (transientCallbackCount > 0) panel.onAnimationFrame();
+    final scheduled = transientCallbackCount;
+    _localTicks = 0;
     super.handleBeginFrame(rawTimeStamp);
+    final callbacks = scheduled - _localTicks;
+    if (callbacks > 0) panel.onAnimationFrame(callbackCount: callbacks);
   }
 
   @override
@@ -70,11 +176,15 @@ class SessionPanelBinding extends WidgetsFlutterBinding {
   }
 }
 
+// Keep the public PanelProfile record compatible with existing app adapters.
+typedef _PanelScreen = ({PanelProfile view, bool navigationBar});
+
 class SessionPanel {
   SessionPanel(
     this.binding, {
     this.orientation,
     this.artworkAssets = const {},
+    this.independentArtwork = const {},
   }) {
     orientation?.setMethodCallHandler((call) async {
       if (_accessibility != null &&
@@ -85,17 +195,29 @@ class SessionPanel {
     });
   }
   final Map<String, String> artworkAssets;
+
+  /// Browser asset names whose repeating controller only drives the artwork.
+  /// Leave out clocks shared with other UI, such as a progress label.
+  final Set<String> independentArtwork;
   final WidgetsBinding binding;
   final MethodChannel? orientation;
   final profile = ValueNotifier<PanelProjection?>(null);
   final _clock = Stopwatch()..start();
   final _effectStarts = <PanelProfile, Map<Object, Duration>>{};
+  // Intersection across all projected views for this revision. If any view
+  // needs the raster version, continue sampling the physical image stream.
+  final _browserImages = <String>{};
+  bool _sampledImages = false;
   int _motionFrame = 0;
   Duration? _lastMotion;
+  WeakReference<AnimationController>? _browserLoop;
+  bool _needsFlutterTicks = false;
+  Duration? _loopElapsed;
   final boundary = GlobalKey();
+  final _theme = PanelTheme();
   final _semantics = SyncSemantics();
   final _webViews = PanelWebViewFrames();
-  final _images = <(PanelProfile, int, bool, String), Map<String, Object?>>{};
+  final _images = <(_PanelScreen, int, bool, String), Map<String, Object?>>{};
   final _session = math.Random.secure().nextInt(1 << 30);
   SemanticsHandle? _accessibility;
   int _revision = 0;
@@ -111,10 +233,21 @@ class SessionPanel {
   void invalidate() {
     _revision++;
     _images.clear();
+    _browserImages.clear();
+    _sampledImages = false;
+    _browserLoop = null;
+    _needsFlutterTicks = false;
+    _loopElapsed = null;
   }
 
-  void onAnimationFrame() {
+  void onAnimationFrame({int callbackCount = 0}) {
     if (_accessibility == null) return;
+    // Only skip a frame if the sole callback actually advanced the exported
+    // clock. Drags, route transitions and other tickers still need snapshots.
+    final elapsed = _browserLoop?.target?.lastElapsedDuration;
+    final advanced = elapsed != null && elapsed != _loopElapsed;
+    _loopElapsed = elapsed;
+    if (callbackCount == 1 && advanced) return;
     _motionFrame++;
     _lastMotion = _clock.elapsed;
   }
@@ -155,12 +288,18 @@ class SessionPanel {
     }
   }
 
+  // This is the applied style, before any synchronous theme changes requested
+  // while rendering a virtual screen.
+  // ignore: invalid_use_of_visible_for_testing_member
+  SystemUiOverlayStyle? get _controllerStyle => SystemChrome.latestStyle;
+
   void _checkState(ui.FlutterView device, PanelKeyboard? keyboard) {
     final nodes = _semantics.elements();
     final size = device.physicalSize;
     final hash = Object.hash(
       size,
       keyboard,
+      _controllerStyle,
       binding.platformDispatcher.accessibilityFeatures.disableAnimations,
       Object.hashAll(
         nodes.map((element) {
@@ -270,6 +409,8 @@ class SessionPanel {
             'status': 'ok',
             'revision': '$_session/$_revision',
             'landscape': _orientation,
+            if (profile.value == null)
+              'primaryColor': ?_theme.primaryColor(boundary.currentContext!),
             if (_webViews.mirroredSurface != null) 'mirroringWebView': true,
             'galleryView': ?_galleryView,
             if (_webViews.publicPage case final uri?)
@@ -294,8 +435,32 @@ class SessionPanel {
           }[fontSize];
           if (fontSize != null && scale == null) return {'status': 'invalid'};
           final mobile = args['mobileBar'] as bool?;
-          final deviceHeight =
-              device.physicalSize.height / device.devicePixelRatio;
+          final navigation = mobile == true && args['navigationBar'] == true;
+          PanelKeyboard? projectedKeyboard;
+          if (mobile == true && keyboard != null) {
+            final deviceHeight =
+                device.physicalSize.height / device.devicePixelRatio;
+            // Android's IME inset includes the controller's bottom system area.
+            // Only a bottom bar reduces the height available to the keys.
+            final hostBar = navigation
+                ? device.viewPadding.bottom / device.devicePixelRatio
+                : 0.0;
+            final bar = PanelSurface.navigationBarInsets(
+              Size(width.toDouble(), height.toDouble()),
+              enabled: navigation,
+            );
+            final available =
+                height - PanelSurface.statusBarHeight - bar.bottom;
+            final keys =
+                (keyboard.height - hostBar) *
+                math.min(1.0, height / deviceHeight);
+            if (keys > 0) {
+              projectedKeyboard = (
+                height: math.min(keys, available),
+                type: keyboard.type,
+              );
+            }
+          }
           final view = (
             width: width,
             height: height,
@@ -304,14 +469,9 @@ class SessionPanel {
             fold: args['fold'] == true,
             hinge: _hinge(args['hinge'], width, height),
             mobileBar: mobile,
-            keyboard: mobile == true && keyboard != null
-                ? (
-                    height:
-                        keyboard.height * math.min(1.0, height / deviceHeight),
-                    type: keyboard.type,
-                  )
-                : null,
+            keyboard: projectedKeyboard,
           );
+          final screen = (view: view, navigationBar: navigation);
           final rasterWidth = args['rasterWidth'] ?? width;
           if (rasterWidth is! int || rasterWidth < 1 || rasterWidth > width) {
             return {'status': 'invalid'};
@@ -337,12 +497,20 @@ class SessionPanel {
             }
           }
           final pixels =
-              _images[(view, rasterWidth, playback, jsonEncode(offsets))];
+              _images[(screen, rasterWidth, playback, jsonEncode(offsets))];
           if (pixels != null && args['fresh'] != true) {
             if (pixels['frame'] == args['known']) return {'status': 'same'};
             return pixels;
           }
-          final result = await _capture(view, rasterWidth, playback, offsets);
+          final result = await _CaptureScope.run(
+            () => _capture(
+              screen,
+              rasterWidth,
+              playback,
+              offsets,
+              animatedAssets: args['animatedAssets'] as Map? ?? const {},
+            ),
+          );
           // An unrelated phone ticker can request a fresh sample. The browser
           // already has both images and is playing these same timelines.
           if (pixels != null &&
@@ -377,28 +545,51 @@ class SessionPanel {
     PanelProjection projection,
     T Function(RenderRepaintBoundary) callback,
   ) {
+    // LayoutBuilder defers dirty descendants to the next frame while the
+    // scheduler is idle. Flush its build scopes now, even for a projection
+    // whose constraints exactly match the controller's.
+    void scheduleBuilders(RenderObject node) {
+      if (node is RenderAbstractLayoutBuilderMixin) {
+        node.scheduleLayoutCallback();
+      }
+      node.visitChildren(scheduleBuilders);
+    }
+
     void layout(PanelProjection? config) {
       profile.value = config;
       binding.buildOwner!.buildScope(binding.rootElement!);
+      scheduleBuilders(boundary.currentContext!.findRenderObject()!);
       final owner = binding.rootPipelineOwner;
       owner.flushLayout();
       owner.flushCompositingBits();
       owner.flushPaint();
-      owner.flushSemantics();
+      // The browser consumes the rendered image, not Android's accessibility
+      // tree. Only publish semantics for the restored controller.
+      if (config == null) owner.flushSemantics();
     }
 
     final restoreSelection = _prepareEditorForProjection(projection.view);
+    // Theme builders can set SystemChrome both on projection and on restore.
+    // Flutter coalesces these requests in a microtask. Keep the style of the
+    // last visible frame (including its route's AnnotatedRegion) in that batch.
+    final controllerStyle = _controllerStyle;
     try {
       layout(projection);
       return callback(
         boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary,
       );
     } finally {
-      layout(null);
-      // Dispose widgets used only by the projection before their queued scroll
-      // metrics and asset callbacks can reach detached render objects.
-      binding.buildOwner!.finalizeTree();
-      restoreSelection?.call();
+      try {
+        layout(null);
+        // Dispose widgets used only by the projection before their queued scroll
+        // metrics and asset callbacks can reach detached render objects.
+        binding.buildOwner!.finalizeTree();
+        restoreSelection?.call();
+      } finally {
+        if (controllerStyle != null) {
+          SystemChrome.setSystemUIOverlayStyle(controllerStyle);
+        }
+      }
     }
   }
 
@@ -467,12 +658,14 @@ class SessionPanel {
   }
 
   Future<Map<String, Object?>> _capture(
-    PanelProfile view,
+    _PanelScreen screen,
     int rasterWidth,
     bool playback,
     Map<String, double> offsets, {
     bool drawerOnly = false,
+    Map animatedAssets = const {},
   }) async {
+    final (:view, :navigationBar) = screen;
     final revision = _revision;
     final motion = PanelMotion(
       _clock.elapsed,
@@ -485,16 +678,23 @@ class SessionPanel {
     var needsFlutterComposite = false;
     var needsDrawerComposite = false;
     final effects = <Map<String, Object?>>[];
+    final localImages = <String>{};
+    final rasterImages = <String>{};
+    AnimationController? browserLoop;
     final regions = <Map<String, Object?>>[];
     final loading = <Future<LottieComposition>>{};
     Future<bool> Function()? loadViewport;
     final projection = PanelProjection(
       view: view,
+      navigationBar: navigationBar,
       motion: motion,
       scrollOffsets: offsets,
     );
     ui.Image? render() => _inView<ui.Image?>(projection, (box) {
       final artwork = <PanelArtworkBox>[];
+      final images = ProjectedImages();
+      localImages.clear();
+      rasterImages.clear();
       var hasPageArtwork = false;
       var hasDrawerArtwork = false;
       var native = false;
@@ -514,12 +714,35 @@ class SessionPanel {
           if (overflow != null) regions.add(overflow);
           return;
         }
+        if (kDebugMode && animatedAssets.isNotEmpty && widget is RawImage) {
+          final name = images.assetName(element);
+          final placement = name != null && motion.playsInBrowser(element)
+              ? images.add(element, box, animatedAssets[name])
+              : null;
+          if (name != null && animatedAssets.containsKey(name)) {
+            (placement == null ? rasterImages : localImages).add(name);
+          }
+          if (placement != null) {
+            effects.add(placement);
+            if (element.findAncestorWidgetOfExactType<Drawer>() == null) {
+              hasPageArtwork = true;
+            } else {
+              hasDrawerArtwork = true;
+            }
+          }
+        }
         if (widget is PanelArtwork) {
           final layer = element.renderObject! as PanelArtworkBox;
           final placement = layer.placement(box);
           if (placement != null) {
             artwork.add(layer);
             effects.add(placement);
+            if (widget.child
+                case Lottie(controller: final AnimationController clock)
+                when placement['repeat'] == true &&
+                    independentArtwork.contains(placement['asset'])) {
+              browserLoop = clock;
+            }
             if (element.findAncestorWidgetOfExactType<Drawer>() == null) {
               hasPageArtwork = true;
             } else {
@@ -554,7 +777,7 @@ class SessionPanel {
         loadViewport = null;
       }
       if (native || loading.isNotEmpty || loadViewport != null) return null;
-      if (artwork.isNotEmpty && _hasBackdropFilter(box.debugLayer)) {
+      if (effects.isNotEmpty && _hasBackdropFilter(box.debugLayer)) {
         needsFlutterComposite = true;
         return null;
       }
@@ -577,9 +800,22 @@ class SessionPanel {
         final recorder = ui.PictureRecorder();
         final canvas = Canvas(recorder)..drawImage(raw, Offset.zero, Paint());
         canvas.scale(ratio);
-        paintPanelStatusBar(canvas, box, view.dark);
+        final bar = PanelSurface.navigationBarInsets(
+          box.size,
+          enabled: navigationBar,
+        );
+        paintPanelStatusBar(canvas, box, view.dark, rightInset: bar.right);
         if (view.keyboard case final keyboard?) {
-          paintPanelKeyboard(canvas, box.size, keyboard, dark: view.dark);
+          paintPanelKeyboard(
+            canvas,
+            bar.deflateSize(box.size),
+            keyboard,
+            dark: view.dark,
+            showGestureHandle: !navigationBar,
+          );
+        }
+        if (navigationBar) {
+          paintPanelNavigationBar(canvas, box, view.dark, _controllerStyle);
         }
         final picture = recorder.endRecording();
         try {
@@ -590,20 +826,25 @@ class SessionPanel {
         }
       }
 
-      final base = snapshot();
-      if (artwork.isNotEmpty) {
+      if (effects.isEmpty) return snapshot();
+      try {
+        images.paint(false);
+        final base = snapshot();
         try {
           for (final layer in artwork) {
             layer.cutout = true;
           }
           binding.rootPipelineOwner.flushPaint();
+          images.paint(true);
           foreground = snapshot();
         } catch (_) {
           base.dispose();
           rethrow;
         }
+        return base;
+      } finally {
+        images.restore();
       }
-      return base;
     });
     var image = render();
     if (loading.isNotEmpty || loadViewport != null) {
@@ -619,18 +860,45 @@ class SessionPanel {
       }
       loading.clear();
       effects.clear();
+      browserLoop = null;
       regions.clear();
       image = render();
       if (loading.isNotEmpty || loadViewport != null) return {'status': 'busy'};
     }
     if (needsFlutterComposite) {
-      return _capture(view, rasterWidth, false, offsets);
+      return _capture(screen, rasterWidth, false, offsets);
     }
     if (needsDrawerComposite) {
-      return _capture(view, rasterWidth, playback, offsets, drawerOnly: true);
+      return _capture(screen, rasterWidth, playback, offsets, drawerOnly: true);
     }
     if (image == null) return {'status': 'native'};
     try {
+      if (_revision == revision) {
+        localImages.removeAll(rasterImages);
+        if (_sampledImages) {
+          _browserImages.retainAll(localImages);
+        } else {
+          _browserImages.addAll(localImages);
+          _sampledImages = true;
+        }
+      }
+      // Observe the exported clock before PNG encoding yields to Flutter.
+      // A raster-only view or a different clock needs normal sampling across
+      // all clients until the next revision.
+      if (_revision == revision &&
+          !_needsFlutterTicks &&
+          independentArtwork.isNotEmpty) {
+        final clock = browserLoop;
+        if (clock == null ||
+            !clock.isAnimating ||
+            (_browserLoop != null && _browserLoop!.target != clock)) {
+          _browserLoop = null;
+          _needsFlutterTicks = true;
+        } else {
+          _browserLoop = WeakReference(clock);
+          _loopElapsed = clock.lastElapsedDuration;
+        }
+      }
       final pictures = await Future.wait(
         [image, ?foreground].map((picture) async {
           final bytes = (await picture.toByteData(
@@ -667,7 +935,7 @@ class SessionPanel {
       int sizeOfFrame(Map<String, Object?> f) =>
           (f['image'] as String).length +
           ((f['foreground'] as String?)?.length ?? 0);
-      final key = (view, rasterWidth, playback, jsonEncode(offsets));
+      final key = (screen, rasterWidth, playback, jsonEncode(offsets));
       _images.remove(key);
       const limit = 12 * 1024 * 1024;
       final size = sizeOfFrame(payload);

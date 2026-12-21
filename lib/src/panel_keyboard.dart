@@ -27,6 +27,7 @@ void paintPanelKeyboard(
   Size size,
   PanelKeyboard keyboard, {
   required bool dark,
+  bool showGestureHandle = true,
 }) {
   final type = keyboard.type;
   final numeric =
@@ -72,7 +73,7 @@ void paintPanelKeyboard(
   canvas.drawRect(Rect.fromLTWH(0, top, size.width, height), paint);
 
   final padding = math.min(4.0, height * 0.03);
-  final bottomStrip = math.min(20.0, height * 0.08);
+  final bottomStrip = showGestureHandle ? math.min(20.0, height * 0.08) : 0.0;
   final rowHeight = (height - 2 * padding - bottomStrip) / rows.length;
   for (final (index, row) in rows.indexed) {
     final indent = !numeric && index == 1 ? size.width * 0.05 : 0.0;
@@ -116,6 +117,7 @@ void paintPanelKeyboard(
       text.dispose();
     }
   }
+  if (!showGestureHandle) return;
   final handle = Rect.fromCenter(
     center: Offset(size.width / 2, size.height - bottomStrip / 2),
     width: math.min(100, size.width * 0.28),

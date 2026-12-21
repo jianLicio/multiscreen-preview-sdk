@@ -27,6 +27,14 @@ Setup downloads the matching [Windows runtime](https://github.com/jianLicio/mult
 2. Accept the USB debugging prompt on the phone.
 3. Choose the **Multiscreen Preview** configuration for your app and press **F5**.
 
+To choose a browser, set `browser: firefox` in the top-level `multiscreen_preview` section of your app's `pubspec.yaml` and rerun setup. The choices are `firefox`, `chrome`, `edge` and `brave`. If the requested browser is unavailable, the terminal warns you and the system browser opens.
+
+**Ctrl+click** to select devices. Drag the dotted handle at the top right to move the group to another panel or outside all panels to open a separate window. Drag inside a preview to scroll its content. The project remembers the groups, settings and window positions in `.local-operations/session-panel.json`.
+
+The insertion bar and dashed outline show where a device will land. Press **Esc** to cancel the move. After removing a device, you have seven seconds to undo it.
+
+**Settings → Panel color** follows the active app theme by default. Pick a color to save it for this project or select **Use app color** to follow the phone again. To override both options, set `primary_color: "#FFD630"` in the top-level `multiscreen_preview` section of the app's `pubspec.yaml` and restart the preview.
+
 ### Updates
 
 The lockfile records a specific Git commit. To update to the latest verified release on `stable`, run the following commands and review the lockfile changes.
@@ -91,6 +99,12 @@ Se o app importar o pacote em `lib/`, remova `--dev` para adicioná-lo a `depend
 
 Recarregue o VS Code, conecte um celular Android físico e autorize a depuração USB. Em **Executar e Depurar**, selecione **Multiscreen Preview** e pressione **F5**.
 
+Para escolher o navegador, adicione `navegador: firefox` à seção `multiscreen_preview` na raiz do `pubspec.yaml` e repita o setup. Se o navegador estiver indisponível, o terminal avisa e o painel abre no navegador padrão. Use **Ctrl+clique** para selecionar vários dispositivos. Arraste os pontos no canto superior direito para mover o grupo entre painéis ou para uma nova janela. Arraste dentro da prévia para rolar o conteúdo. O projeto guarda os grupos, as preferências e as posições em `.local-operations/session-panel.json`.
+
+A barra e o contorno tracejado indicam onde o dispositivo vai ficar. Pressione **Esc** para cancelar o movimento. Ao remover um dispositivo, você tem sete segundos para desfazer a remoção.
+
+Em **Configurações → Cor do painel**, escolha uma cor para o projeto ou marque **Usar cor do aplicativo** para acompanhar o tema do celular. Para fixar a cor, adicione `primary_color: "#FFD630"` à seção `multiscreen_preview` na raiz do `pubspec.yaml` do app e reinicie a prévia. Essa opção tem prioridade sobre as demais.
+
 O painel roda localmente. A instalação e a primeira sessão exigem internet. O preview consulta a autorização assinada no GitHub ao abrir e uma vez por dia durante o uso. Você pode trabalhar offline até o vencimento, no máximo 30 dias após a emissão. Se a oferta terminar, o acesso se encerra na próxima consulta bem-sucedida ou no vencimento da autorização offline.
 
 Para atualizar a versão fixada no `pubspec.lock`, execute `flutter pub upgrade multiscreen_preview` e repita o setup.
@@ -140,6 +154,12 @@ Vuelve a cargar VS Code, conecta un teléfono Android físico, autoriza la depur
 
 La sesión se ejecuta en tu equipo. La instalación y el primer uso requieren conexión. Se comprueba la autorización firmada al iniciar y una vez al día durante el uso. Puedes trabajar sin conexión hasta su vencimiento, como máximo 30 días desde la emisión. Si se retira el servicio, el acceso termina en la siguiente comprobación correcta o al vencer la autorización sin conexión.
 
+Para elegir el navegador, añade `navegador: firefox` a la sección `multiscreen_preview` en la raíz del `pubspec.yaml` y repite la configuración. Si el navegador no está disponible, el terminal avisa y se abre el navegador predeterminado. Usa **Ctrl+clic** para seleccionar varios dispositivos. Arrastra el icono de puntos de la esquina superior derecha para mover el grupo entre paneles o a una ventana nueva. Arrastra dentro de la vista previa para desplazar el contenido. El proyecto guarda los grupos, preferencias y posiciones en `.local-operations/session-panel.json`.
+
+La barra de inserción y el contorno discontinuo indican dónde quedará el dispositivo. Pulsa **Esc** para cancelar el movimiento. Si eliminas un dispositivo, tienes siete segundos para deshacer la acción.
+
+En **Configuración → Color del panel**, elige un color para el proyecto o selecciona **Usar el color de la aplicación** para seguir el tema del teléfono. Para fijar el color, añade `primary_color: "#FFD630"` a la sección `multiscreen_preview` en la raíz del `pubspec.yaml` de la app y reinicia la vista previa. Esta opción tiene prioridad sobre las demás.
+
 ### Mostrar controles solo en el dispositivo controlador
 
 Para mantener un menú de depuración en el dispositivo controlador y ocultarlo en las vistas previas del navegador, envuelve solo el menú con `Offstage`. Si importas el paquete desde `lib/`, declara `multiscreen_preview` en `dependencies` en el archivo `pubspec.yaml`.
@@ -184,6 +204,12 @@ flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio
 重新加载 VS Code，连接 Android 真机并授权 USB 调试，选择 **Multiscreen Preview** 配置后按 **F5**。
 
 预览在本机运行。安装和首次使用需要联网。启动时和使用期间每天都会检查签名授权。离线使用期限为授权签发后最多 30 天。如果发布者停止提供服务，联网用户将在下次成功检查时停止使用，离线用户将在授权到期时停止使用。
+
+要选择浏览器，请在 `pubspec.yaml` 的顶层 `multiscreen_preview` 配置中添加 `browser: firefox` 并重新运行安装命令。找不到指定浏览器时，终端会提示并打开系统默认浏览器。按住 **Ctrl** 单击可选择多台设备。拖动右上角的点阵手柄可将整组设备移到其他面板或新窗口。在预览内拖动可滚动内容。项目会将设备分组、偏好和窗口位置保存在 `.local-operations/session-panel.json`。
+
+插入标记和虚线框会显示设备松开后的位置。按 **Esc** 可取消移动。移除设备后，可在七秒内撤销操作。
+
+在 **Settings → Panel color** 中可选择项目颜色，也可勾选 **Use app color** 跟随手机上应用的主题。若要固定颜色，请在应用的 `pubspec.yaml` 顶层 `multiscreen_preview` 配置中添加 `primary_color: "#FFD630"`，然后重新启动预览。此设置优先于面板和应用的颜色。
 
 ### 仅在控制设备上显示控件
 

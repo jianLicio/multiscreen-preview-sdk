@@ -81,16 +81,28 @@ class PanelProjection {
   const PanelProjection({
     required this.view,
     required this.motion,
+    this.navigationBar = false,
     this.scrollOffsets = const {},
   });
 
   final PanelProfile view;
   final PanelMotion motion;
+  final bool navigationBar;
   final Map<String, double> scrollOffsets;
 }
 
 class PanelSurface extends StatelessWidget {
   static const statusBarHeight = 24.0;
+  static const navigationBarHeight = 48.0;
+
+  /// Use the projected orientation even when the controller is rotated differently.
+  static EdgeInsets navigationBarInsets(Size size, {bool enabled = true}) {
+    if (!enabled) return EdgeInsets.zero;
+    return size.width > size.height
+        ? const EdgeInsets.only(right: navigationBarHeight)
+        : const EdgeInsets.only(bottom: navigationBarHeight);
+  }
+
   const PanelSurface({
     required this.profile,
     required this.boundary,
@@ -116,10 +128,15 @@ class PanelSurface extends StatelessWidget {
         final fold = <ui.DisplayFeature>[];
         final mobile = view?.mobileBar;
         final top = mobile == true ? statusBarHeight : 0.0;
+        final navigation = mobile == true && projection!.navigationBar;
+        final bar = navigationBarInsets(size, enabled: navigation);
+        final keyboard = view?.keyboard;
         final simulatedPadding = mobile == false
             ? EdgeInsets.zero
             : system.padding.copyWith(
                 top: (top - system.viewInsets.top).clamp(0.0, top),
+                right: bar.right,
+                bottom: keyboard == null ? bar.bottom : 0.0,
               );
         if (view?.fold == true) {
           final vertical = size.height >= size.width;
@@ -155,15 +172,24 @@ class PanelSurface extends StatelessWidget {
                           viewInsets: mobile == null
                               ? system.viewInsets
                               : system.viewInsets.copyWith(
-                                  bottom: view.keyboard?.height ?? 0,
+                                  bottom: keyboard == null
+                                      ? 0
+                                      : keyboard.height + bar.bottom,
                                 ),
+                          systemGestureInsets: navigation
+                              ? EdgeInsets.zero
+                              : system.systemGestureInsets,
                           padding: mobile == null
                               ? system.padding
                               : simulatedPadding,
                           viewPadding: mobile == null
                               ? system.viewPadding
                               : mobile
-                              ? system.viewPadding.copyWith(top: top)
+                              ? system.viewPadding.copyWith(
+                                  top: top,
+                                  right: bar.right,
+                                  bottom: bar.bottom,
+                                )
                               : EdgeInsets.zero,
                           platformBrightness: view.dark
                               ? Brightness.dark

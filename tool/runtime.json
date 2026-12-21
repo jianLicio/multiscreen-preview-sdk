@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "targets": {
-    "win32-x64": "a9bf7bbf2877b8610b1df16f8e34d9a8dc7db43a168306852dd4b35ca59f7d80"
+    "win32-x64": "43b7bfb5070cf60f96d16ad987737bb3098ef96cc447fa9b8c0a49ca74f92d4d"
   }
 }

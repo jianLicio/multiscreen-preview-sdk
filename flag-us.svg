@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="15" viewBox="0 0 20 15">
+  <title>United States</title>
+  <defs>
+    <linearGradient id="fold">
+      <stop stop-color="#110416" stop-opacity=".34"/>
+      <stop offset=".24" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset=".46" stop-color="#31021d" stop-opacity=".04"/>
+      <stop offset=".76" stop-color="#240015" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".06"/>
+    </linearGradient>
+    <path id="cloth" d="M0 1Q5 -1 10 1T20 1v13q-5 2-10 0T0 14Z"/>
+    <path id="stripe" d="M0 1.5Q5 -.5 10 1.5T20 1.5"/>
+  </defs>
+  <use href="#cloth" fill="#fff"/>
+  <g fill="none" stroke="#d51332">
+    <use href="#stripe"/>
+    <use href="#stripe" y="2"/>
+    <use href="#stripe" y="4"/>
+    <use href="#stripe" y="6"/>
+    <use href="#stripe" y="8"/>
+    <use href="#stripe" y="10"/>
+    <use href="#stripe" y="12"/>
+  </g>
+  <path fill="#113875" d="M0 1Q5 -1 10 1v7Q5 6 0 8Z"/>
+  <path stroke="white" stroke-dasharray="1 1" d="M.5 2.3Q5 .7 9.5 2.3M1.5 4Q5 3 8.5 4M.5 6.3Q5 4.7 9.5 6.3"/>
+  <use href="#cloth" fill="url(#fold)"/>
+</svg>

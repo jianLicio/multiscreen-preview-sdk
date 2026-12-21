@@ -13,7 +13,7 @@ const _limit = 128 * 1024 * 1024;
 Future<Uint8List> _download(String version) async {
   final url = Uri.https(
     'github.com',
-    '/jianLicio/multiscreen-preview/releases/download/v$version/multiscreen-preview-$_target.zip',
+    '/jianLicio/multiscreen-preview-sdk/releases/download/v$version/multiscreen-preview-$_target.zip',
   );
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {

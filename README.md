@@ -16,7 +16,7 @@ Use Windows x64, Flutter 3.47 or newer with Dart 3.13+, the Android SDK, Git and
 Open **PowerShell 7 or later** in the folder containing your Flutter app’s `pubspec.yaml` and run this line to add the package and configure VS Code.
 
 ```powershell
-flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=main && dart run multiscreen_preview:setup
+flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=stable && dart run multiscreen_preview:setup
 ```
 
 If you import the package from `lib/`, omit `--dev` to add it to `dependencies`. In Windows PowerShell 5.1, run the commands on either side of `&&` separately. Run the second only if the first succeeds.
@@ -29,7 +29,7 @@ Setup downloads the matching [Windows runtime](https://github.com/jianLicio/mult
 
 ### Updates
 
-The lockfile records a specific Git commit. To update to the latest compatible commit on `main`, run the following commands and review the lockfile changes.
+The lockfile records a specific Git commit. To update to the latest verified release on `stable`, run the following commands and review the lockfile changes.
 
 ```powershell
 flutter pub upgrade multiscreen_preview
@@ -84,7 +84,7 @@ No Windows x64, instale Flutter 3.47 ou superior com Dart 3.13+, Android SDK, Gi
 Abra o **PowerShell 7 ou superior** na pasta que contém o `pubspec.yaml` do app Flutter. Execute esta linha para adicionar o pacote e configurar o VS Code.
 
 ```powershell
-flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=main && dart run multiscreen_preview:setup
+flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=stable && dart run multiscreen_preview:setup
 ```
 
 Se o app importar o pacote em `lib/`, remova `--dev` para adicioná-lo a `dependencies`. No Windows PowerShell 5.1, execute separadamente os comandos antes e depois de `&&`. Só execute o segundo se o primeiro terminar com sucesso.
@@ -131,7 +131,7 @@ O comando remove arquivos gerados, preferências locais do painel, configuraçõ
 Abre **PowerShell 7 o posterior** en la carpeta que contiene el `pubspec.yaml` de tu app Flutter y ejecuta esta línea.
 
 ```powershell
-flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=main && dart run multiscreen_preview:setup
+flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=stable && dart run multiscreen_preview:setup
 ```
 
 Si importas el paquete desde `lib/`, omite `--dev`.
@@ -176,7 +176,7 @@ El comando elimina los archivos generados, las preferencias locales del panel, l
 在 Flutter 应用的 `pubspec.yaml` 所在目录打开 **PowerShell 7 或更高版本**，运行以下命令。
 
 ```powershell
-flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=main && dart run multiscreen_preview:setup
+flutter pub add --dev multiscreen_preview --git-url=https://github.com/jianLicio/multiscreen-preview-sdk.git --git-ref=stable && dart run multiscreen_preview:setup
 ```
 
 如果在 `lib/` 中导入此包，请去掉 `--dev`。
